@@ -51,8 +51,9 @@
 
     /* NUEVO: comprobante de venta Bendito Helado */
     #modal-comprobante { display:none; position:fixed; inset:0; z-index:5000; background:rgba(0,0,0,.65); overflow-y:auto; padding:12px; }
-    #modal-comprobante .acciones-comprobante { max-width:620px; margin:0 auto 10px; display:flex; gap:8px; }
-    #modal-comprobante .acciones-comprobante button { flex:1; border:0; border-radius:6px; padding:12px 8px; color:white; font-weight:bold; cursor:pointer; }
+    #modal-comprobante .acciones-comprobante { max-width:620px; margin:0 auto 10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    #modal-comprobante .acciones-comprobante button { width:100%; min-height:48px; border:0; border-radius:8px; padding:12px 8px; color:white; font-weight:bold; cursor:pointer; font-size:.9em; }
+    @media (max-width:360px) { #modal-comprobante .acciones-comprobante { gap:7px; } #modal-comprobante .acciones-comprobante button { padding:10px 5px; font-size:.78em; } }
     #comprobante-impresion { width:100%; max-width:620px; margin:0 auto; padding:22px; background:#fff; color:#102c63; border:3px solid #65c9f3; border-radius:16px; font-family:Arial,sans-serif; }
     .comp-logo { display:block; width:190px; max-width:70%; height:auto; object-fit:contain; margin:0 auto 8px; }
     .comp-centro { text-align:center; }
@@ -225,8 +226,10 @@
 <!-- NUEVO: ventana del comprobante; no reemplaza ninguna sección del POS -->
 <div id="modal-comprobante">
   <div class="acciones-comprobante">
-    <button onclick="imprimirComprobante()" style="background:#2e7d32;">IMPRIMIR / GUARDAR PDF</button>
-    <button onclick="cerrarComprobante()" style="background:#576574;">CERRAR</button>
+    <button onclick="imprimirComprobante()" style="background:#237a42;">🖨️ IMPRIMIR</button>
+    <button onclick="guardarPDFComprobante()" style="background:#1769aa;">📄 GUARDAR PDF</button>
+    <button onclick="enviarComprobanteCorreo()" style="background:#d97706;">✉️ ENVIAR CORREO</button>
+    <button onclick="cerrarComprobante()" style="background:#576574;">✖ CERRAR</button>
   </div>
   <div id="comprobante-impresion"></div>
 </div>
@@ -347,10 +350,10 @@ function agregarAlCarrito(index) {
     let p = productos[index];
     let car = pedidos[pedidoActivoIdx].carrito;
     let item = car.find(i => i.nombre === p.nombre);
-    if (item) { 
-        item.cantidad++; 
-    } else { 
-        car.push({ ...p, cantidad: 1 }); 
+    if (item) {
+        item.cantidad++;
+    } else {
+        car.push({ ...p, cantidad: 1 });
     }
     renderTabsPedidos();
     recalcularTotal();
@@ -373,7 +376,7 @@ function actualizarCarrito() {
         li.innerHTML = `<span>${p.cantidad} x $${p.precio.toLocaleString()}${textoPromo}</span> <span>${p.nombre}</span> <button onclick="eliminarDelCarrito(${index})" style="color:red; border:none; background:none; font-weight:bold;">X</button>`;
         lista.appendChild(li);
     });
-    
+
     let totalActual = calcularTotalPedido(pedidos[pedidoActivoIdx]);
     document.getElementById("total").innerText = totalActual.toLocaleString();
 }
@@ -403,10 +406,10 @@ function recalcularTotal() {
 
 window.eliminarDelCarrito = function(index) {
     let car = pedidos[pedidoActivoIdx].carrito;
-    if (car[index].cantidad > 1) { 
-        car[index].cantidad--; 
-    } else { 
-        car.splice(index, 1); 
+    if (car[index].cantidad > 1) {
+        car[index].cantidad--;
+    } else {
+        car.splice(index, 1);
     }
     renderTabsPedidos();
     recalcularTotal();
@@ -498,6 +501,37 @@ window.mostrarComprobante = function(venta, itemsComprobante) {
 };
 
 window.imprimirComprobante = function() { window.print(); };
+
+// Abre el diálogo de impresión para elegir una impresora física.
+window.guardarPDFComprobante = function() { window.print(); };
+
+// Prepara un correo con los datos del comprobante; el usuario confirma el envío.
+window.enviarComprobanteCorreo = function() {
+    const correo = prompt("Escribe el correo electrónico del cliente:");
+    if (correo === null) return;
+    const destino = correo.trim();
+    if (!destino || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destino)) {
+        alert("Por favor, escribe una dirección de correo válida.");
+        return;
+    }
+
+    const venta = ventas[ventas.length - 1];
+    if (!venta) return alert("No se encontró la venta para enviar.");
+    const formatoCOP = valor => Number(valor || 0).toLocaleString("es-CO");
+    const lineas = (venta.items || []).map(item =>
+        `${item.cantidad} x ${item.nombre}: $${formatoCOP(item.subtotal)}`
+    ).join("\n");
+    const asunto = `Comprobante ${venta.recibo} - Bendito Helado`;
+    const cuerpo = `¡Gracias por tu compra en Bendito Helado!\n\n` +
+        `Comprobante: ${venta.recibo}\nFecha: ${venta.fecha}\nHora: ${venta.hora}\n\n` +
+        `${lineas}\n\nTOTAL: $${formatoCOP(venta.total)}\n` +
+        `Medio de pago: ${venta.metodo}\n\n` +
+        `Gracias por ser parte de nuestro crecimiento.\n` +
+        `Cada compra ayuda a hacer realidad este sueño.\n\n` +
+        `Cota, Cundinamarca - Bendito Helado`;
+    window.location.href = `mailto:${encodeURIComponent(destino)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+};
+
 window.cerrarComprobante = function() {
     document.getElementById("modal-comprobante").style.display = "none";
 };
