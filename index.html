@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -47,6 +48,38 @@
     .box-promo { border: 2px dashed #ccc; padding: 6px; border-radius: 6px; margin-bottom: 8px; background: #f5f5f5; display: flex; gap: 5px; align-items: center; }
     .box-promo.activa { background: #e8f5e9; border-color: #4caf50; }
     .btn-promo-toggle { flex: 1; padding: 8px; border-radius: 4px; font-weight: bold; font-size: 0.85em; border: none; cursor: pointer; text-align: center; }
+
+    /* NUEVO: comprobante de venta Bendito Helado */
+    #modal-comprobante { display:none; position:fixed; inset:0; z-index:5000; background:rgba(0,0,0,.65); overflow-y:auto; padding:12px; }
+    #modal-comprobante .acciones-comprobante { max-width:620px; margin:0 auto 10px; display:flex; gap:8px; }
+    #modal-comprobante .acciones-comprobante button { flex:1; border:0; border-radius:6px; padding:12px 8px; color:white; font-weight:bold; cursor:pointer; }
+    #comprobante-impresion { width:100%; max-width:620px; margin:0 auto; padding:22px; background:#fff; color:#102c63; border:3px solid #65c9f3; border-radius:16px; font-family:Arial,sans-serif; }
+    .comp-logo { display:block; width:190px; max-width:70%; height:auto; object-fit:contain; margin:0 auto 8px; }
+    .comp-centro { text-align:center; }
+    .comp-emprendimiento { display:inline-block; background:#ffe18a; color:#653400; padding:7px 18px; border-radius:20px; font-weight:bold; margin:5px 0 12px; }
+    .comp-bienvenida { color:#07519a; font-weight:bold; font-size:1.35em; margin:4px 0; }
+    .comp-subtitulo { margin:4px 0 12px; }
+    .comp-titulo { background:#ed2876; color:white; text-align:center; padding:10px 5px; border-radius:9px; font-weight:bold; font-size:1.15em; margin:14px 0 10px; }
+    .comp-datos { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#e4f3ff; padding:10px; border-radius:9px; margin-bottom:12px; }
+    .comp-tabla { width:100%; border-collapse:collapse; font-size:.92em; }
+    .comp-tabla th { background:#b9e7fa; }
+    .comp-tabla th,.comp-tabla td { border:1px solid #62bce8; padding:8px 5px; text-align:left; }
+    .comp-tabla th:nth-child(2),.comp-tabla td:nth-child(2) { text-align:center; }
+    .comp-tabla th:last-child,.comp-tabla td:last-child { text-align:right; }
+    .comp-total { display:flex; justify-content:space-between; align-items:center; gap:8px; background:#ffe0ef; border-radius:10px; padding:10px; margin-top:12px; font-weight:bold; font-size:1.25em; }
+    .comp-total strong { color:white; background:#ed0870; border-radius:9px; padding:7px 12px; }
+    .comp-pago { text-align:center; background:#e4f3ff; border-radius:20px; padding:8px; margin:12px auto; max-width:360px; }
+    .comp-gracias { border-top:2px dashed #65c9f3; margin-top:16px; padding-top:14px; text-align:center; }
+    .comp-gracias strong { display:block; color:#07519a; font-size:1.2em; margin-bottom:6px; }
+    @media print {
+      @page { size:auto; margin:8mm; }
+      body { display:block !important; height:auto !important; background:white !important; }
+      body > *:not(#modal-comprobante) { display:none !important; }
+      #modal-comprobante { display:block !important; position:static !important; overflow:visible !important; padding:0 !important; background:white !important; }
+      #modal-comprobante .acciones-comprobante { display:none !important; }
+      #comprobante-impresion { max-width:none !important; border:1px solid #65c9f3 !important; border-radius:0 !important; padding:8px !important; }
+    }
+
   </style>
 </head>
 <body>
@@ -186,6 +219,16 @@
         <button onclick="exportarCSV()" style="flex: 1; background: #2e7d32; color: white; border: none; padding: 12px; border-radius: 5px; font-weight: bold;">EXCEL</button>
         <button onclick="limpiarHistorial()" style="flex: 1; background: #c62828; color: white; border: none; padding: 12px; border-radius: 5px; font-weight: bold;">BORRAR TODO</button>
     </div>
+</div>
+
+
+<!-- NUEVO: ventana del comprobante; no reemplaza ninguna sección del POS -->
+<div id="modal-comprobante">
+  <div class="acciones-comprobante">
+    <button onclick="imprimirComprobante()" style="background:#2e7d32;">IMPRIMIR / GUARDAR PDF</button>
+    <button onclick="cerrarComprobante()" style="background:#576574;">CERRAR</button>
+  </div>
+  <div id="comprobante-impresion"></div>
 </div>
 
 <script>
@@ -408,6 +451,57 @@ window.pagoRapido = function(metodo) {
     actualizarCambio();
 };
 
+/* NUEVO: funciones del comprobante de venta */
+function escaparTextoComprobante(valor) {
+    return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[caracter]));
+}
+
+window.mostrarComprobante = function(venta, itemsComprobante) {
+    const hora = new Date().getHours();
+    const saludo = hora < 12 ? "¡Buenos días!" : (hora < 19 ? "¡Buenas tardes!" : "¡Buenas noches!");
+    const formatoCOP = valor => Number(valor || 0).toLocaleString("es-CO", {
+        style: "currency", currency: "COP", maximumFractionDigits: 0
+    });
+    const filas = itemsComprobante.map(item => `
+        <tr><td>${escaparTextoComprobante(item.nombre)}</td><td>${item.cantidad}</td><td>${formatoCOP(item.subtotal)}</td></tr>
+    `).join("");
+
+    document.getElementById("comprobante-impresion").innerHTML = `
+      <div class="comp-centro">
+        <img class="comp-logo" src="/bendito-helado/logo.jpg" alt="Logo Bendito Helado" onerror="this.style.display='none'">
+        <div class="comp-emprendimiento">Emprendimiento emergente</div>
+        <div class="comp-bienvenida">${saludo}</div>
+        <div class="comp-subtitulo">Te damos la bienvenida a <b>Bendito Helado</b></div>
+        <div>Cota, Cundinamarca</div>
+      </div>
+      <div class="comp-titulo">COMPROBANTE DE VENTA</div>
+      <div class="comp-datos">
+        <div><b>Recibo:</b> ${escaparTextoComprobante(venta.recibo)}</div>
+        <div><b>Fecha:</b> ${escaparTextoComprobante(venta.fecha)}</div>
+        <div><b>Hora:</b> ${escaparTextoComprobante(venta.hora)}</div>
+      </div>
+      <table class="comp-tabla">
+        <thead><tr><th>Producto</th><th>Cant.</th><th>Valor</th></tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+      ${venta.detalle.includes("(PROMO") ? `<p style="font-size:.85em;text-align:right;">Promoción aplicada</p>` : ""}
+      <div class="comp-total"><span>TOTAL</span><strong>${formatoCOP(venta.total)}</strong></div>
+      <div class="comp-pago"><b>Medio de pago:</b> ${escaparTextoComprobante(venta.metodo)}</div>
+      <div class="comp-gracias">
+        <strong>¡Gracias por tu compra!</strong>
+        <b>Gracias por ser parte de nuestro crecimiento.</b>
+        <p>Cada compra ayuda a hacer realidad este sueño. 💙</p>
+      </div>`;
+    document.getElementById("modal-comprobante").style.display = "block";
+};
+
+window.imprimirComprobante = function() { window.print(); };
+window.cerrarComprobante = function() {
+    document.getElementById("modal-comprobante").style.display = "none";
+};
+
 window.procesarPago = function() {
     let ped = pedidos[pedidoActivoIdx];
     let totalActual = calcularTotalPedido(ped);
@@ -433,6 +527,19 @@ window.procesarPago = function() {
     // Obtener la hora exacta en formato hh:mm am/pm
     let horaExacta = ahora.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
 
+    // NUEVO: desglose de productos para el comprobante; los datos originales se mantienen.
+    let itemsComprobante = ped.carrito.map(p => {
+        let subtotal = p.cantidad * p.precio;
+        if (ped.promoActiva && p.cantidad >= 3) {
+            let gruposDeTres = Math.floor(p.cantidad / 3);
+            let sueltos = p.cantidad % 3;
+            let factorDescuento = (100 - porcentaje) / 100;
+            let precioGrupo = (2 * p.precio) + (p.precio * factorDescuento);
+            subtotal = (gruposDeTres * precioGrupo) + (sueltos * p.precio);
+        }
+        return { nombre: p.nombre, cantidad: p.cantidad, precio: p.precio, subtotal: subtotal };
+    });
+
     let venta = {
         fecha: ahora.toLocaleDateString(),
         año: ahora.getFullYear(),
@@ -445,7 +552,8 @@ window.procesarPago = function() {
         pagoEfectivo: efe,
         pagoTransferencia: tra,
         recibo: "BH-" + String(proximoRecibo).padStart(2, '0'), 
-        metodo: metodoRegistrado
+        metodo: metodoRegistrado,
+        items: itemsComprobante
     };
 
     ventas.push(venta);
@@ -468,6 +576,9 @@ window.procesarPago = function() {
     localStorage.setItem("contadorProductos", JSON.stringify(contadorProductos));
 
     alert(`Venta Pedido ${ped.id} Exitosa ✅ (${horaExacta})`);
+
+    // NUEVO: mostrar el comprobante de la venta recién registrada.
+    window.mostrarComprobante(venta, itemsComprobante);
     
     ped.carrito = [];
     ped.promoActiva = false;
