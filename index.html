@@ -755,293 +755,443 @@ window.procesarPago = function() {
     actualizarVistaInventario();
 };
 
-/* FUNCIONES DEL COMPROBANTE DE VENTA Y ENVÍO EMAILJS */
+/* REGISTRO DE GASTOS */
+window.registrarGasto = function() {
+    let desc = document.getElementById("gasto-desc").value;
+    let valor = parseFloat(document.getElementById("gasto-valor").value);
 
-function escaparTextoComprobante(valor) {
-    return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    }[caracter]));
-}
+    if (!desc || !valor) return alert("Faltan datos");
 
-let ultimaVentaComprobante = null;
-
-window.mostrarComprobante = function(venta, itemsComprobante) {
-    ultimaVentaComprobante = venta;
-
-    const hora = new Date().getHours();
-    const saludo = hora < 12
-        ? "¡Buenos días!"
-        : (hora < 19 ? "¡Buenas tardes!" : "¡Buenas noches!");
-
-    const formatoCOP = valor => Number(valor || 0).toLocaleString("es-CO", {
-        style: "currency",
-        currency: "COP",
-        maximumFractionDigits: 0
-    });
-
-    const filas = itemsComprobante.map(item => `
-        <tr>
-            <td>${escaparTextoComprobante(item.nombre)}</td>
-            <td>${item.cantidad}</td>
-            <td>${formatoCOP(item.subtotal)}</td>
-        </tr>
-    `).join("");
-
-    document.getElementById("comprobante-impresion").innerHTML = `
-      <div class="comp-centro">
-        <img class="comp-logo"
-             src="/bendito-helado/logo.jpg"
-             alt="Logo Bendito Helado"
-             onerror="this.style.display='none'">
-
-        <div class="comp-emprendimiento">Emprendimiento emergente</div>
-        <div class="comp-bienvenida">${saludo}</div>
-        <div class="comp-subtitulo">
-            Te damos la bienvenida a <b>Bendito Helado</b>
-        </div>
-        <div>Cota, Cundinamarca</div>
-      </div>
-
-      <div class="comp-titulo">COMPROBANTE DE VENTA</div>
-
-      <div class="comp-datos">
-        <div><b>Recibo:</b> ${escaparTextoComprobante(venta.recibo)}</div>
-        <div><b>Fecha:</b> ${escaparTextoComprobante(venta.fecha)}</div>
-        <div><b>Hora:</b> ${escaparTextoComprobante(venta.hora)}</div>
-      </div>
-
-      <table class="comp-tabla">
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th>Cant.</th>
-            <th>Valor</th>
-          </tr>
-        </thead>
-        <tbody>${filas}</tbody>
-      </table>
-
-      ${venta.detalle.includes("(PROMO")
-        ? `<p style="font-size:.85em;text-align:right;">Promoción aplicada</p>`
-        : ""}
-
-      <div class="comp-total">
-        <span>TOTAL</span>
-        <strong>${formatoCOP(venta.total)}</strong>
-      </div>
-
-      <div class="comp-pago">
-        <b>Medio de pago:</b> ${escaparTextoComprobante(venta.metodo)}
-      </div>
-
-      <div class="comp-gracias">
-        <strong>¡Gracias por tu compra!</strong>
-        <b>Gracias por ser parte de nuestro crecimiento.</b>
-        <p>Cada compra ayuda a hacer realidad este sueño. 💙</p>
-      </div>
-    `;
-
-    document.getElementById("modal-comprobante").style.display = "block";
-};
-
-// OPCIÓN 1: IMPRIMIR
-window.imprimirComprobante = function() {
-    window.print();
-};
-
-// OPCIÓN 2: GUARDAR COMO PDF
-window.guardarPDFComprobante = function() {
-    window.print();
-};
-
-// OPCIÓN 3: ENVIAR CORREO DIRECTAMENTE CON EMAILJS
-window.enviarComprobanteCorreo = async function() {
-    if (!ultimaVentaComprobante) {
-        alert("No se encontró el comprobante de la venta.");
-        return;
-    }
-
-    if (typeof emailjs === "undefined") {
-        alert("No se pudo cargar el servicio de correo. Comprueba tu conexión a internet.");
-        return;
-    }
-
-    const correo = prompt("Escribe el correo electrónico del cliente:");
-    if (correo === null) return;
-
-    const destino = correo.trim();
-
-    if (!destino || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(destino)) {
-        alert("Por favor, escribe una dirección de correo válida.");
-        return;
-    }
-
-    const venta = ultimaVentaComprobante;
-
-    const formatoCOP = valor => Number(valor || 0).toLocaleString("es-CO");
-
-    const lineas = (venta.items || []).map(item =>
-        `${item.cantidad} x ${item.nombre}: $${formatoCOP(item.subtotal)}`
-    ).join("\n");
-
-    const parametros = {
-        to_email: destino,
-        receipt: venta.recibo,
-        date: venta.fecha,
-        time: venta.hora,
-        items_text: lineas,
-        total_text: `$${formatoCOP(venta.total)}`,
-        paid_method: venta.metodo
-    };
-
-    const boton = document.querySelector(
-        '#modal-comprobante button[onclick="enviarComprobanteCorreo()"]'
-    );
-
-    if (boton) {
-        boton.disabled = true;
-        boton.innerText = "ENVIANDO...";
-    }
-
-    try {
-        const respuesta = await emailjs.send(
-            EMAILJS_SERVICE_ID,
-            EMAILJS_TEMPLATE_ID,
-            parametros
-        );
-
-        if (respuesta.status === 200) {
-            alert("¡Comprobante enviado correctamente! ✉️\n\nDestinatario: " + destino);
-        } else {
-            alert("El servicio no confirmó el envío. Inténtalo nuevamente.");
-        }
-
-    } catch (error) {
-        console.error("Error de EmailJS:", error);
-        alert(
-            "No se pudo enviar el comprobante.\n\n" +
-            "Revisa la conexión y la configuración de EmailJS.\n\n" +
-            "Detalle: " + (error.text || error.message || "Error desconocido")
-        );
-
-    } finally {
-        if (boton) {
-            boton.disabled = false;
-            boton.innerText = "✉️ ENVIAR CORREO";
-        }
-    }
-};
-
-// OPCIÓN 4: CERRAR
-window.cerrarComprobante = function() {
-    document.getElementById("modal-comprobante").style.display = "none";
-};
-
-// REGISTRO DE VENTAS
-window.procesarPago = function() {
-    let ped = pedidos[pedidoActivoIdx];
-    let totalActual = calcularTotalPedido(ped);
-
-    if (totalActual === 0) return;
-
-    let efe = parseFloat(document.getElementById("pago-efectivo").value) || 0;
-    let tra = parseFloat(document.getElementById("pago-transferencia").value) || 0;
-    let totalPagado = efe + tra;
-
-    if (totalPagado < totalActual) {
-        return alert("El pago total es insuficiente para cubrir la cuenta.");
-    }
-
-    let metodoRegistrado = "Efectivo";
-
-    if (efe > 0 && tra > 0) {
-        metodoRegistrado = "Mixto";
-    } else if (tra > 0) {
-        metodoRegistrado = "Transferencia";
-    }
-
-    let porcentaje = parseFloat(document.getElementById("porcentaje-promo").value) || 50;
     let ahora = new Date();
 
-    let horaExacta = ahora.toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit"
+    gastos.push({
+        fecha: ahora.toLocaleDateString(),
+        mes: ahora.getMonth() + 1,
+        año: ahora.getFullYear(),
+        descripcion: desc,
+        valor: valor
     });
 
-    let itemsComprobante = ped.carrito.map(p => {
-        let subtotal = p.cantidad * p.precio;
+    localStorage.setItem("gastos", JSON.stringify(gastos));
 
-        if (ped.promoActiva && p.cantidad >= 3) {
-            let gruposDeTres = Math.floor(p.cantidad / 3);
-            let sueltos = p.cantidad % 3;
-            let factorDescuento = (100 - porcentaje) / 100;
-            let precioGrupo = (2 * p.precio) + (p.precio * factorDescuento);
+    alert("Gasto guardado");
 
-            subtotal = (gruposDeTres * precioGrupo) + (sueltos * p.precio);
+    document.getElementById("gasto-desc").value = "";
+    document.getElementById("gasto-valor").value = "";
+
+    actualizarTop();
+};
+
+/* HISTORIAL DE VENTAS */
+window.mostrarHistorialVentas = function() {
+    let lista = document.getElementById("historial-ventas-lista");
+    lista.innerHTML = "";
+
+    let hoyStr = new Date().toLocaleDateString();
+    let vHoy = ventas.filter(v => v.fecha === hoyStr);
+    let gHoy = gastos.filter(g => g.fecha === hoyStr);
+
+    let tEfe = 0, tTra = 0, tGas = 0;
+
+    vHoy.forEach(v => {
+        if (v.pagoEfectivo !== undefined || v.pagoTransferencia !== undefined) {
+            tEfe += (v.pagoEfectivo || 0);
+            tTra += (v.pagoTransferencia || 0);
+        } else {
+            if (v.metodo === "Efectivo") tEfe += v.total;
+            else tTra += v.total;
+        }
+    });
+
+    gHoy.forEach(g => tGas += g.valor);
+
+    let fisicoEnCaja = baseCaja + tEfe - tGas;
+
+    let res = document.createElement("div");
+
+    res.style = "background:#222; color:white; padding:15px; border-radius:8px; margin-bottom:15px; font-size:0.85em; border-left: 5px solid #4caf50;";
+
+    res.innerHTML = `
+        <center><b>📊 CUADRE DE CAJA (HOY)</b></center><hr>
+        🏠 Base de Inicio: $${baseCaja.toLocaleString()}<br>
+        🍦 Ventas Efectivo: $${tEfe.toLocaleString()}<br>
+        💸 Gastos (Insumos): -$${tGas.toLocaleString()}<hr>
+        <div style="font-size: 1.1em; color: #afffaf;">
+            <b>EFECTIVO FÍSICO: $${fisicoEnCaja.toLocaleString()}</b>
+        </div>
+        <small style="opacity: 0.8;">(Base + Efectivo - Gastos)</small><hr>
+        📲 Transferencias: $${tTra.toLocaleString()}<br>
+        <b>💰 VENTA TOTAL DÍA: $${(tEfe + tTra).toLocaleString()}</b>
+    `;
+
+    lista.appendChild(res);
+
+    [...ventas].reverse().slice(0, 10).forEach((v, indexRev) => {
+        let idx = ventas.length - 1 - indexRev;
+
+        let div = document.createElement("div");
+
+        div.style = "background:white; padding:8px; margin-bottom:5px; border-radius:5px; border:1px solid #ddd; display:flex; justify-content:space-between; font-size:0.75em;";
+
+        let desglose = v.metodo;
+
+        if (v.metodo === "Mixto") {
+            desglose = `Mixto: Ef $${(v.pagoEfectivo || 0).toLocaleString()} / Tr $${(v.pagoTransferencia || 0).toLocaleString()}`;
         }
 
-        return {
-            nombre: p.nombre,
-            cantidad: p.cantidad,
-            precio: p.precio,
-            subtotal: subtotal
-        };
+        let horaTexto = v.hora ? `(${v.hora})` : "";
+
+        div.innerHTML = `
+            <div>
+                <b>${v.recibo}</b>
+                <small style="color:#666;">${horaTexto}</small>
+                - $${v.total.toLocaleString()} (${desglose})
+            </div>
+            <button onclick="anularVenta(${idx})"
+                style="background:red; color:white; border:none; padding:5px; border-radius:3px;">
+                X
+            </button>
+        `;
+
+        lista.appendChild(div);
     });
+};
 
-    let venta = {
-        fecha: ahora.toLocaleDateString(),
-        año: ahora.getFullYear(),
-        mes: ahora.getMonth() + 1,
-        dia: ahora.getDate(),
-        hora: horaExacta,
-        horaNum: ahora.getHours(),
-        detalle: ped.carrito.map(p => `${p.cantidad} ${p.nombre}`).join(", ") +
-            (ped.promoActiva ? ` (PROMO 3ro -${porcentaje}%)` : ""),
-        total: totalActual,
-        pagoEfectivo: efe,
-        pagoTransferencia: tra,
-        recibo: "BH-" + String(proximoRecibo).padStart(2, "0"),
-        metodo: metodoRegistrado,
-        items: itemsComprobante
-    };
+/* ANULAR VENTA */
+window.anularVenta = function(index) {
+    let pass = prompt("ADMIN CLAVE:");
 
-    ventas.push(venta);
-    proximoRecibo++;
+    if (pass !== CLAVE_ADMIN) return alert("Error");
 
-    localStorage.setItem("proximoRecibo", JSON.stringify(proximoRecibo));
+    if (confirm("¿Anular venta?")) {
+        let v = ventas[index];
 
-    ped.carrito.forEach(p => {
-        contadorProductos[p.nombre] = (contadorProductos[p.nombre] || 0) + p.cantidad;
+        let detalleLimpio = v.detalle.replace(/\s\(PROMO 3ro -.*?\)/, "");
+        let items = detalleLimpio.split(", ");
 
-        for (let sabor in inventario) {
-            if (p.nombre.toLowerCase().includes(sabor.toLowerCase())) {
-                if (inventario[sabor] > 0) {
-                    inventario[sabor] -= p.cantidad;
+        items.forEach(item => {
+            let cant = parseInt(item.split(" ")[0]);
+            let nombreProd = item.substring(item.indexOf(" ") + 1);
+
+            for (let sabor in inventario) {
+                if (nombreProd.toLowerCase().includes(sabor.toLowerCase())) {
+                    inventario[sabor] += cant;
                 }
             }
-        }
+
+            if (contadorProductos[nombreProd]) {
+                contadorProductos[nombreProd] -= cant;
+            }
+        });
+
+        ventas.splice(index, 1);
+
+        localStorage.setItem("ventas", JSON.stringify(ventas));
+        localStorage.setItem("inventario", JSON.stringify(inventario));
+        localStorage.setItem("contadorProductos", JSON.stringify(contadorProductos));
+
+        mostrarHistorialVentas();
+        actualizarTop();
+    }
+};
+
+/* AGREGAR PRODUCTO */
+window.agregarProducto = function() {
+    let nom = document.getElementById("nombre").value;
+    let pre = parseFloat(document.getElementById("precio").value);
+    let img = document.getElementById("imagen").files[0];
+
+    if (!nom || !pre || !img) return alert("Faltan datos");
+
+    let reader = new FileReader();
+
+    reader.onload = (e) => {
+        productos.push({
+            nombre: nom,
+            precio: pre,
+            imagen: e.target.result
+        });
+
+        localStorage.setItem("productos", JSON.stringify(productos));
+
+        mostrarProductos();
+
+        document.getElementById("nombre").value = "";
+        document.getElementById("precio").value = "";
+        document.getElementById("imagen").value = "";
+    };
+
+    reader.readAsDataURL(img);
+};
+
+/* ELIMINAR PRODUCTOS */
+window.eliminarProductoMenu = function(i) {
+    if (confirm("¿Borrar?")) {
+        productos.splice(i, 1);
+        localStorage.setItem("productos", JSON.stringify(productos));
+        mostrarProductos();
+    }
+};
+
+window.eliminarCajaSoloStock = function(sabor) {
+    if (confirm("¿Borrar stock?")) {
+        delete inventario[sabor];
+        localStorage.setItem("inventario", JSON.stringify(inventario));
+        actualizarVistaInventario();
+    }
+};
+
+/* COMPRAR CAJAS */
+window.comprarCaja = function(sabor) {
+    let cant = prompt(`Cantidad para ${sabor}:`, "100");
+
+    if (cant) {
+        inventario[sabor] = (inventario[sabor] || 0) + parseInt(cant);
+        localStorage.setItem("inventario", JSON.stringify(inventario));
+        actualizarVistaInventario();
+    }
+};
+
+/* ACTUALIZAR INVENTARIO */
+function actualizarVistaInventario() {
+    let divInv = document.getElementById("lista-inventario");
+    divInv.innerHTML = "";
+
+    for (let s in inventario) {
+        let color = inventario[s] < 15 ? "red" : "black";
+
+        divInv.innerHTML += `
+            <div style="display:flex; justify-content:space-between; border-bottom:1px solid #ccc; padding:8px; font-size:0.9em; background:white; margin-bottom:2px;">
+                <span style="color:${color}">
+                    <b>${s}</b>: ${inventario[s]} porc.
+                </span>
+                <button onclick="comprarCaja('${s}')"
+                    style="background:#009688; color:white; border:none; border-radius:3px; padding:2px 8px;">
+                    + Carga
+                </button>
+            </div>
+        `;
+    }
+
+    divInv.innerHTML += `
+        <button onclick="iniciarNuevoStock()"
+            style="width:100%; margin-top:10px; padding:8px; background:#333; color:white; border:none; border-radius:5px; font-size:0.8em;">
+            + CONTROLAR OTRO SABOR
+        </button>
+    `;
+}
+
+window.iniciarNuevoStock = function() {
+    let s = prompt("Sabor:");
+
+    if (s) {
+        inventario[s] = 0;
+        comprarCaja(s);
+    }
+};
+
+/* ACTUALIZAR ESTADÍSTICAS */
+function actualizarTop() {
+    let hoy = new Date();
+    let hoyStr = hoy.toLocaleDateString();
+
+    let ayer = new Date();
+    ayer.setDate(hoy.getDate() - 1);
+    let ayerStr = ayer.toLocaleDateString();
+
+    let tHoy = 0, tAyer = 0, tMes = 0, tPas = 0;
+
+    let mAct = hoy.getMonth() + 1;
+    let aAct = hoy.getFullYear();
+
+    let mPas = (mAct === 1) ? 12 : mAct - 1;
+    let aPas = (mAct === 1) ? aAct - 1 : aAct;
+
+    ventas.forEach(v => {
+        if (v.fecha === hoyStr) tHoy += v.total;
+        if (v.fecha === ayerStr) tAyer += v.total;
+        if (v.mes === mAct && v.año === aAct) tMes += v.total;
+        if (v.mes === mPas && v.año === aPas) tPas += v.total;
     });
 
-    localStorage.setItem("ventas", JSON.stringify(ventas));
-    localStorage.setItem("inventario", JSON.stringify(inventario));
-    localStorage.setItem("contadorProductos", JSON.stringify(contadorProductos));
+    let tGasMes = 0;
 
-    alert(`Venta Pedido ${ped.id} Exitosa ✅ (${horaExacta})`);
+    gastos.filter(g => g.mes === mAct && g.año === aAct)
+        .forEach(g => tGasMes += g.valor);
 
-    window.mostrarComprobante(venta, itemsComprobante);
+    let tGasPas = 0;
 
-    ped.carrito = [];
-    ped.promoActiva = false;
+    gastos.filter(g => g.mes === mPas && g.año === aPas)
+        .forEach(g => tGasPas += g.valor);
 
-    document.getElementById("pago-efectivo").value = "";
-    document.getElementById("pago-transferencia").value = "";
+    document.getElementById("reporte-hoy").innerText = "$" + tHoy.toLocaleString();
+    document.getElementById("reporte-ayer").innerText = "$" + tAyer.toLocaleString();
+    document.getElementById("reporte-mes").innerText = "$" + (tMes - tGasMes).toLocaleString();
+    document.getElementById("reporte-mes-pasado").innerText = "$" + (tPas - tGasPas).toLocaleString();
 
-    renderTabsPedidos();
-    cambiarPedido(pedidoActivoIdx);
-    actualizarTop();
-    actualizarVistaInventario();
+    let ord = Object.entries(contadorProductos).sort((a, b) => b[1] - a[1]);
+
+    document.getElementById("top").innerText = ord[0]
+        ? `${ord[0][0]} (${ord[0][1]})`
+        : "N/A";
+
+    document.getElementById("top2").innerText = ord[1]
+        ? `${ord[1][0]} (${ord[1][1]})`
+        : "N/A";
+
+    analizarHorasPico(hoyStr);
+}
+
+/* ANÁLISIS DE HORAS PICO */
+function analizarHorasPico(hoyStr) {
+    let divHoras = document.getElementById("analisis-horas");
+    let ventasHoy = ventas.filter(v => v.fecha === hoyStr);
+
+    if (ventasHoy.length === 0) {
+        divHoras.innerHTML = "Aún no hay ventas registradas hoy.";
+        return;
+    }
+
+    let franjas = {};
+
+    ventasHoy.forEach(v => {
+        let h = 0;
+
+        if (v.horaNum !== undefined) {
+            h = v.horaNum;
+        } else if (v.hora) {
+            let partes = v.hora.split(":");
+            h = parseInt(partes[0]) || 0;
+        }
+
+        let rango = `${h}:00 - ${h + 1}:59`;
+        franjas[rango] = (franjas[rango] || 0) + v.total;
+    });
+
+    let maxVenta = 0;
+    let horaPico = "";
+
+    let html = "<ul style='margin: 5px 0; padding-left: 20px;'>";
+
+    for (let r in franjas) {
+        if (franjas[r] > maxVenta) {
+            maxVenta = franjas[r];
+            horaPico = r;
+        }
+
+        html += `<li><b>${r}</b>: $${franjas[r].toLocaleString()}</li>`;
+    }
+
+    html += "</ul>";
+
+    if (horaPico !== "") {
+        html = `
+            <div style="background:#c5cae9; padding:6px; border-radius:4px; font-weight:bold; color:#1a237e; margin-bottom:5px;">
+                🔥 Rango Pico: ${horaPico} ($${maxVenta.toLocaleString()})
+            </div>
+        ` + html;
+    }
+
+    divHoras.innerHTML = html;
+}
+
+/* CONFIGURACIÓN */
+window.toggleConfig = function() {
+    let c = document.getElementById("config");
+    c.style.display = (c.style.display === "block") ? "none" : "block";
 };
+
+/* EXPORTAR CSV */
+window.exportarCSV = function() {
+    let csv = "FECHA;HORA;RECIBO;DETALLE;TOTAL;PAGO;EFECTIVO;TRANSFERENCIA\n";
+    let ultimaFecha = "";
+
+    ventas.forEach(v => {
+        if (ultimaFecha !== "" && v.fecha !== ultimaFecha) {
+            csv += ";;;;;;;\n";
+        }
+
+        csv += `${v.fecha};${v.hora || ""};${v.recibo};"${v.detalle}";${v.total};${v.metodo};${v.pagoEfectivo || 0};${v.pagoTransferencia || 0}\n`;
+
+        ultimaFecha = v.fecha;
+    });
+
+    let blob = new Blob([csv], {
+        type: "text/csv;charset=utf-8;"
+    });
+
+    let link = document.createElement("a");
+
+    link.href = URL.createObjectURL(blob);
+
+    link.setAttribute(
+        "download",
+        `Ventas_Bendito_Helado_${new Date().toLocaleDateString()}.csv`
+    );
+
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+};
+
+/* LIMPIAR HISTORIAL */
+window.limpiarHistorial = function() {
+    let pass = prompt("ADMIN CLAVE:");
+
+    if (pass !== CLAVE_ADMIN) return alert("Error");
+
+    if (confirm("¿Borrar todo el historial de ventas?")) {
+        localStorage.removeItem("ventas");
+        localStorage.removeItem("gastos");
+        localStorage.removeItem("contadorProductos");
+
+        ventas = [];
+        gastos = [];
+        contadorProductos = {};
+
+        actualizarTop();
+        mostrarHistorialVentas();
+
+        alert("Historial borrado.");
+    }
+};
+
+/* FUNCIONES DE CLIENTES */
+window.buscarCliente = function() {
+    let ced = document.getElementById("cliente-cedula").value;
+    let extra = document.getElementById("datos-cliente-extra");
+
+    if (clientes[ced]) {
+        document.getElementById("cliente-nombre").value = clientes[ced].nombre || "";
+        document.getElementById("cliente-correo").value = clientes[ced].correo || "";
+        extra.style.display = "flex";
+    } else {
+        document.getElementById("cliente-nombre").value = "";
+        document.getElementById("cliente-correo").value = "";
+        extra.style.display = ced ? "flex" : "none";
+    }
+};
+
+window.registrarCliente = function() {
+    let ced = document.getElementById("cliente-cedula").value;
+    let nom = document.getElementById("cliente-nombre").value;
+    let cor = document.getElementById("cliente-correo").value;
+
+    if (!ced || !nom) {
+        return alert("Ingresa al menos Cédula y Nombre");
+    }
+
+    clientes[ced] = {
+        nombre: nom,
+        correo: cor
+    };
+
+    localStorage.setItem("clientes", JSON.stringify(clientes));
+
+    alert("Cliente guardado correctamente ✅");
+};
+
+</script>
+
+</body>
+</html>
